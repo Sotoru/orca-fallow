@@ -175,7 +175,8 @@ export function parse(json: Json, path: string, ranAt: number): Analysis {
 
   const score = json.health?.health_score ?? json.health_score
   const health: Health | null = score ? healthOf(json.health ?? {}, score, json.dupes?.stats?.duplication_percentage ?? 0) : null
-  return { path, version: json.version ?? null, ranAt, elapsedMs: json.elapsed_ms ?? null, health, findings, security: null }
+  const noEntries = check.entry_points?.total === 0 ? { noEntries: true } : {}
+  return { path, version: json.version ?? null, ranAt, elapsedMs: json.elapsed_ms ?? null, health, findings, security: null, ...noEntries }
 }
 
 /** `fallow security --format json`: candidates grouped later by category, plus Fallow's blind spots. */

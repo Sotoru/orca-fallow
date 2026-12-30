@@ -1,5 +1,7 @@
 import { execFile } from 'node:child_process'
 import { access, readFile, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { GRADE_TONE } from './grade'
@@ -26,8 +28,42 @@ const nodeRunner: Runner = (cmd, args, cwd) =>
 const ANALYZE = ['--score', '--format', 'json', '--quiet']
 const SECURITY = ['security', '--format', 'json', '--quiet']
 
+const OWN_CONFIG = ['.fallowrc.json', '.fallowrc.jsonc', 'fallow.toml', '.fallow.toml']
+const readJson = async (file: string) => JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
+
+/**
+ * Entry points of an Orca plugin, from its manifest: Fallow has no Orca plugin, so without them
+ * every file reads as unused. Null when `dir` is not one, or has its own Fallow config to respect.
+ */
+export async function orcaEntries(dir: string): Promise<string[] | null> {
+  let m: Record<string, unknown>
+  try {
+    m = await readJson(join(dir, 'orca-plugin.json'))
+  } catch {
+    return null
+  }
+  for (const c of OWN_CONFIG) if (await access(join(dir, c)).then(() => true, () => false)) return null
+  const panels = ((m.contributes as { panels?: { entry?: unknown }[] } | undefined)?.panels ?? []).map((p) => p.entry)
+  const files = [m.main, ...panels].filter((e): e is string => typeof e === 'string')
+  // `orca plugin test` and `orca plugin check` load these by name; nothing imports them.
+  return [...files, '**/*.test.{ts,tsx,js,jsx}', '**/*.check.{ts,tsx,js,jsx}']
+}
+
+/**
+ * The config for an Orca plugin, kept in the temp folder: the workspace never gets a file it did
+ * not ask for. One per workspace path, rewritten each run.
+ */
+async function orcaConfig(dir: string): Promise<string[]> {
+  const entry = await orcaEntries(dir)
+  if (!entry) return []
+  const file = join(tmpdir(), `orca-fallow-${createHash('sha1').update(dir).digest('hex').slice(0, 12)}.json`)
+  await writeFile(file, JSON.stringify({ entry }))
+  return ['--config', file]
+}
+
 /** The project's own fallow when it has one (its pinned version, its config); else npx. */
-export async function command(dir: string, args: string[] = ANALYZE): Promise<[string, string[]]> {
+export async function command(dir: string, base: string[] = ANALYZE): Promise<[string, string[]]> {
+  const args = [...base, ...(await orcaConfig(dir))]
   const local = join(dir, 'node_modules', '.bin', process.platform === 'win32' ? 'fallow.cmd' : 'fallow')
   try {
     await access(local)
@@ -79,11 +115,8 @@ export async function uncommitted(dir: string, paths: string[], run: Runner = no
 /** Runs Fallow in `dir`. Exit 1 only means "found error-level issues": the JSON is still the answer. */
 export async function analyze(dir: string, run: Runner = nodeRunner, now = Date.now): Promise<Analysis> {
   const empty = (error: string): Analysis => ({ path: dir, version: null, ranAt: now(), elapsedMs: null, health: null, findings: [], security: null, error })
-  try {
-    JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))
-  } catch {
-    return empty('No package.json in this workspace: Fallow analyses JavaScript and TypeScript projects.')
-  }
+  // No package.json check: Fallow finds one in a subfolder, or none at all, and says why it cannot run.
+  if (!(await access(dir).then(() => true, () => false))) return empty(`This workspace folder is not on this machine: ${dir}`)
   const [cmd, args] = await command(dir)
   // Security is a separate command; run both at once. Its failure leaves the rest of the panel intact.
   const [main, sec] = await Promise.all([run(cmd, args, dir), command(dir, SECURITY).then(([c, a]) => run(c, a, dir))])
@@ -93,6 +126,9 @@ export async function analyze(dir: string, run: Runner = nodeRunner, now = Date.
     const why = lastLines(stderr)
     return empty(stdout.includes('{') ? "Fallow's output could not be read." : `Fallow did not run (exit ${code})${why ? `: ${why}` : ''}`)
   }
+  // Fallow's own refusal, such as a package.json that is not valid JSON.
+  const refused = json as { error?: unknown; message?: unknown }
+  if (refused.error === true) return empty(String(refused.message ?? `Fallow did not run (exit ${code})`))
   const secJson = jsonOf(sec.stdout)
   return { ...parse(json as Record<string, unknown>, dir, now()), security: secJson ? parseSecurity(secJson as Record<string, unknown>) : null }
 }
@@ -200,13 +236,14 @@ export default function activate(orca: OrcaWorkerApi): void {
   const remembered = async (path: string) => (await orca.storage.get(key(path))) as Analysis | null
   let running: Promise<Analysis> | null = null
 
-  async function focused(): Promise<{ id: string; path: string } | null> {
+  async function focused(): Promise<{ id: string; path: string; remote?: string } | null> {
     const ctx = await orca.host.call('workspace.readContext')
     if (!ctx?.workspaceId) return null
     const { workspaces } = await orca.host.call('workspace.list')
     const ws = workspaces.find((w) => w.id === ctx.workspaceId)
-    // shortcut: runs Fallow on the Orca host, so SSH workspaces are not analysed; run it over terminal.create for remote hosts.
-    return ws ? { id: ws.id, path: ws.path } : null
+    // ponytail: runs Fallow on the Orca host, so SSH workspaces are not analysed; run it over terminal.create for remote hosts.
+    const remote = ws?.hostId && ws.hostId !== 'local' ? ws.hostId : undefined
+    return ws ? { id: ws.id, path: ws.path, remote } : null
   }
 
   const none = (error: string): Analysis => ({ path: null, version: null, ranAt: null, elapsedMs: null, health: null, findings: [], security: null, error })
@@ -230,6 +267,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   async function run(): Promise<Analysis> {
     const ws = await focused()
     if (!ws) return none('No workspace is focused.')
+    if (ws.remote) return none(`This workspace is on ${ws.remote}: Fallow runs only on workspaces on this machine.`)
     track(ws.path)
     // One run at a time: a second press while Fallow works waits for the same answer.
     running ??= analyze(ws.path).finally(() => {

@@ -1038,6 +1038,11 @@ export default function Panel() {
         </Callout>
       ) : null}
       {a?.error ? <Callout tone="warning">{a.error}</Callout> : null}
+      {a?.noEntries && !a.error ? (
+        <Callout tone="warning">
+          Fallow found no entry point here, so it cannot tell used files from unused ones. If this is a JavaScript or TypeScript project, list its entry files under "entry" in a .fallowrc.json.
+        </Callout>
+      ) : null}
       {read(done) ? (
         <Callout tone="success" icon="check">
           <Row justify="between" gap="xs">

@@ -163,7 +163,9 @@ export type Analysis = {
   findings: Finding[]
   /** From a second `fallow security` run; null when it did not run or failed. */
   security: Security | null
-  /** Why there is nothing to show: no workspace, no package.json, Fallow failed. */
+  /** Fallow found no entry point: every file reads as unused, or the folder is not a JS/TS project. */
+  noEntries?: boolean
+  /** Why there is nothing to show: no workspace, a remote workspace, Fallow failed. */
   error?: string
 }
 

@@ -40,7 +40,9 @@ Orca asks you to approve it first. It needs:
 
 The project's own `node_modules/.bin/fallow` when there is one, with its version and config;
 otherwise `npx fallow@3.44.0`, which downloads it once. One `fallow --score --format json` gives
-every finding and the health score. Fallow runs on your machine; nothing is sent elsewhere.
+every finding and the health score. It runs on any folder, with or without a `package.json`:
+for an Orca plugin it takes the entry points from `orca-plugin.json`, and when Fallow finds no entry
+point at all the panel says so rather than calling every file unused. Fallow runs on your machine; nothing is sent elsewhere.
 
 ## Limits
 

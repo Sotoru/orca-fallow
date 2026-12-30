@@ -118,8 +118,8 @@ test('a run posted by the status bar item updates an open panel', async () => {
 })
 
 test('shows why Fallow could not run', async () => {
-  const view = await mount(panel, { host: mockHost({ requests: { 'fallow.last': { ...ran, findings: [], health: null, error: 'No package.json in this workspace' } } }) })
-  assert.ok(view.find({ text: 'No package.json in this workspace' }))
+  const view = await mount(panel, { host: mockHost({ requests: { 'fallow.last': { ...ran, findings: [], health: null, error: 'This workspace folder is not on this machine' } } }) })
+  assert.ok(view.find({ text: 'This workspace folder is not on this machine' }))
   await view.unmount()
 })
 

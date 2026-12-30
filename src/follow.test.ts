@@ -5,7 +5,7 @@ import { assert, test } from 'orca/testing'
 import { follow, relevant } from './follow'
 
 test('only sources and the configs Fallow reads start a run', () => {
-  for (const f of ['src/a.ts', 'src/b.tsx', 'lib/c.mjs', 'app/d.svelte', 'package.json', 'packages/x/package.json', 'tsconfig.app.json', '.fallowrc.json']) assert.equal(relevant(f), true, f)
+  for (const f of ['src/a.ts', 'src/b.tsx', 'lib/c.mjs', 'app/d.svelte', 'package.json', 'orca-plugin.json', 'packages/x/package.json', 'tsconfig.app.json', '.fallowrc.json']) assert.equal(relevant(f), true, f)
   for (const f of ['node_modules/x/index.js', 'dist/a.js', '.git/index', 'README.md', 'src/logo.png', '.svelte-kit/types/a.ts']) assert.equal(relevant(f), false, f)
 })
 

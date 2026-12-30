@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "fallow",
   "name": "Fallow",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Unused files, exports and dependencies, duplication, circular imports and complexity hotspots for JavaScript and TypeScript, from Fallow.",
   "icon": "assets/icon.png",
   "cover": { "path": "assets/cover.png", "alt": "Fallow icon and its sidebar panel on the blue brand background" },

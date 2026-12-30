@@ -2,7 +2,7 @@ import { watch, type FSWatcher } from 'node:fs'
 
 const SKIP = /(^|[\\/])(node_modules|\.git|\.orca|dist|build|out|coverage|\.next|\.svelte-kit|\.turbo|\.cache)([\\/]|$)/
 const SOURCE = /\.(m|c)?(j|t)sx?$|\.(vue|svelte|astro)$/
-const CONFIG = /(^|[\\/])(package\.json|tsconfig[^\\/]*\.json|\.fallowrc[^\\/]*|fallow\.config\.[^\\/]+)$/
+const CONFIG = /(^|[\\/])(package\.json|orca-plugin\.json|tsconfig[^\\/]*\.json|\.fallowrc[^\\/]*|fallow\.config\.[^\\/]+)$/
 
 /** Whether a changed file can change Fallow's answer: sources and the configs Fallow reads. */
 export const relevant = (file: string) => !SKIP.test(file) && (SOURCE.test(file) || CONFIG.test(file))

@@ -55,11 +55,48 @@ test('runs pinned Fallow through npx, and treats exit 1 as findings, not failure
   assert.ok(a.findings.length > 0)
 })
 
-test('says why when Fallow does not run or there is no package.json', async () => {
-  const none = await analyze(await project(false), async () => ({ code: 0, stdout: '', stderr: '' }))
-  assert.match(none.error!, /No package\.json/)
+test('says why when Fallow does not run, refuses, or finds no entry point', async () => {
+  const gone = await analyze('/nowhere/app', async () => assert.fail('Fallow must not run'))
+  assert.match(gone.error!, /not on this machine/)
+  const refused = await analyze(await project(), async () => ({ code: 2, stdout: '{"error":true,"message":"root package.json is not valid JSON","exit_code":2}', stderr: '' }))
+  assert.equal(refused.error, 'root package.json is not valid JSON')
+  const bare = await analyze(await project(false), async () => ({ code: 0, stdout: '{"check":{"entry_points":{"total":0}}}', stderr: '' }))
+  assert.deepEqual([bare.error, bare.noEntries], [undefined, true])
+  assert.equal((await analyze(await project(), async () => ({ code: 0, stdout: JSON.stringify(await fixture()), stderr: '' }))).noEntries, undefined)
   const broken = await analyze(await project(), async () => ({ code: 127, stdout: '', stderr: 'npm ERR! network\nnpm ERR! offline' }))
   assert.equal(broken.error, 'Fallow did not run (exit 127): npm ERR! network npm ERR! offline')
+})
+
+test('an Orca plugin with no package.json is analysed from its manifest entries', async () => {
+  const dir = await project(false)
+  await writeFile(join(dir, 'orca-plugin.json'), JSON.stringify({ main: 'src/worker.ts', contributes: { panels: [{ entry: 'src/panel.tsx' }] } }))
+  const configs: string[] = []
+  const run: Runner = async (_, args) => {
+    const c = args.indexOf('--config')
+    configs.push(c === -1 ? '' : await readFile(args[c + 1], 'utf8'))
+    return { code: 0, stdout: JSON.stringify(await fixture()), stderr: '' }
+  }
+  const a = await analyze(dir, run)
+  assert.equal(a.error, undefined)
+  assert.deepEqual(JSON.parse(configs[0]).entry.slice(0, 2), ['src/worker.ts', 'src/panel.tsx'])
+  await writeFile(join(dir, '.fallowrc.json'), '{}')
+  configs.length = 0
+  await analyze(dir, run)
+  assert.deepEqual(configs, ['', ''], 'its own Fallow config wins')
+})
+
+test('a workspace on an SSH host says so instead of running Fallow', async () => {
+  const { mockHost, mountWorker } = await import('orca/testing')
+  const host = mockHost({
+    results: {
+      'workspace.readContext': { workspaceId: 'w1', branch: 'main', displayName: 'app', terminals: [] },
+      'workspace.list': { workspaces: [{ id: 'w1', kind: 'worktree', name: 'app', path: '/srv/app', branch: 'main', hostId: 'ssh:box' }], truncated: false },
+      'statusBar.update': { ok: true }
+    }
+  })
+  const w = await mountWorker(await import('./worker'), { host })
+  assert.match(((await w.request('fallow.run')) as { error?: string }).error!, /on ssh:box/)
+  await w.deactivate()
 })
 
 test('keeps the last run in storage, so a restarted worker still shows it', async () => {
@@ -74,7 +111,7 @@ test('keeps the last run in storage, so a restarted worker still shows it', asyn
   })
   const first = await mountWorker(main, { host })
   const a = (await first.request('fallow.run')) as { error?: string }
-  assert.match(a.error!, /No package\.json/)
+  assert.match(a.error!, /not on this machine/)
   await first.deactivate()
   const second = await mountWorker(main, { host })
   assert.deepEqual(await second.request('fallow.last'), a)
