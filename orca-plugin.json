@@ -2,13 +2,12 @@
   "manifestVersion": 2,
   "id": "fallow",
   "name": "Fallow",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Unused files, exports and dependencies, duplication, circular imports and complexity hotspots for JavaScript and TypeScript, from Fallow.",
   "icon": "assets/icon.png",
-  "cover": { "path": "assets/cover.png", "alt": "Fallow icon and its sidebar panel on the blue brand background" },
+  "cover": { "path": "assets/cover.png", "alt": "Fallow project card: the name split on a dark band over brand blue, a short line and the plugin icon" },
   "screenshots": [
-    { "path": "assets/screenshot-light.png", "alt": "Fallow panel in light theme" },
-    { "path": "assets/screenshot-dark.png", "alt": "Fallow panel in dark theme" }
+    { "path": "assets/screenshot.png", "alt": "Fallow sidebar panel in Orca's dark theme, with what it shows" }
   ],
   "engines": {
     "orca": ">=1.4.259"
